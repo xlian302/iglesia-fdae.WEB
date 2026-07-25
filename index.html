@@ -116,9 +116,15 @@ input, button{
 <button onclick="irA('p-inicio')">← VOLVER</button>
 <h2>BIBLIA RV1960</h2>
 
-<input id="f-libro" placeholder="Libro (genesis)">
-<input id="f-cap" placeholder="Capítulo">
-<button onclick="buscar()">BUSCAR</button>
+<div style="max-width:600px;margin:0 auto;">
+<input id="f-busqueda" placeholder="Escribe: 2 corintios 1:1, juan 3:16, genesis 1..." 
+       style="width:70%;" 
+       onkeydown="if(event.key==='Enter')buscarReferencia()">
+<button onclick="buscarReferencia()">BUSCAR</button>
+<p style="color:#666;font-size:14px;margin-top:5px;">
+Ejemplo: <b>2 corintios 1:1</b> · <b>juan 3:16</b> · <b>genesis 1</b> · también puedes buscar texto: <b>amor</b>
+</p>
+</div>
 
 <div id="visor-b"></div>
 </div>
@@ -161,10 +167,7 @@ async function cargarBiblia(){
     try{
         const res = await fetch("./rv1960.json?v=" + Date.now());
         if(!res.ok) throw new Error("No carga JSON");
-
         BIBLIA = await res.json();
-        console.log("Biblia cargada:", BIBLIA);
-
     }catch(e){
         console.error(e);
         document.getElementById("visor-b").innerHTML =
@@ -172,38 +175,130 @@ async function cargarBiblia(){
     }
 }
 
-function buscar(){
+const NOMBRES_BONITOS = {
+    genesis:"Génesis",exodo:"Éxodo",levitico:"Levítico",
+    numeros:"Números",deuteronomio:"Deuteronomio",josue:"Josué",
+    jueces:"Jueces",rut:"Rut","1_samuel":"1 Samuel",
+    "2_samuel":"2 Samuel","1_reyes":"1 Reyes","2_reyes":"2 Reyes",
+    "1_cronicas":"1 Crónicas","2_cronicas":"2 Crónicas",
+    esdras:"Esdras",nehemias:"Nehemías",ester:"Ester",
+    job:"Job",salmos:"Salmos",proverbios:"Proverbios",
+    eclesiastes:"Eclesiastés",cantares:"Cantares",
+    isaias:"Isaías",jeremias:"Jeremías",
+    lamentaciones:"Lamentaciones",ezequiel:"Ezequiel",
+    daniel:"Daniel",oseas:"Oseas",joel:"Joel",amos:"Amós",
+    abdias:"Abdías",jonas:"Jonás",miqueas:"Miqueas",
+    nahum:"Nahúm",habacuc:"Habacuc",sofonias:"Sofonías",
+    hageo:"Hageo",zacarias:"Zacarías",malaquias:"Malaquías",
+    mateo:"Mateo",marcos:"Marcos",lucas:"Lucas",juan:"Juan",
+    hechos:"Hechos",romanos:"Romanos",
+    "1_corintios":"1 Corintios","2_corintios":"2 Corintios",
+    galatas:"Gálatas",efesios:"Efesios",filipenses:"Filipenses",
+    colosenses:"Colosenses",
+    "1_tesalonicenses":"1 Tesalonicenses",
+    "2_tesalonicenses":"2 Tesalonicenses",
+    "1_timoteo":"1 Timoteo","2_timoteo":"2 Timoteo",
+    tito:"Tito",filemon:"Filemón",hebreos:"Hebreos",
+    santiago:"Santiago","1_pedro":"1 Pedro","2_pedro":"2 Pedro",
+    "1_juan":"1 Juan","2_juan":"2 Juan","3_juan":"3 Juan",
+    judas:"Judas",apocalipsis:"Apocalipsis"
+};
 
-let visor = document.getElementById("visor-b");
-let libro = document.getElementById("f-libro").value.toLowerCase().trim();
-let cap = document.getElementById("f-cap").value.trim();
-
-if(!BIBLIA[libro]){
-    visor.innerHTML="❌ Libro no encontrado";
-    return;
+function normalizar(t){
+    return t.toLowerCase()
+        .normalize("NFD").replace(/[\u0300-\u036f]/g,"")
+        .replace(/\s+/g,"");
 }
 
-if(!BIBLIA[libro][cap]){
-    visor.innerHTML="❌ Capítulo no encontrado";
-    return;
+function buscarKeyLibro(nombre){
+    let n = normalizar(nombre);
+    for(let[k,v]of Object.entries(NOMBRES_BONITOS)){
+        if(normalizar(v)===n) return k;
+        if(normalizar(k)===n) return k;
+    }
+    let conEspacios = nombre.replace(/_/g," ");
+    for(let[k,v]of Object.entries(NOMBRES_BONITOS)){
+        if(v.toLowerCase()===conEspacios.toLowerCase()) return k;
+    }
+    for(let[k,v]of Object.entries(NOMBRES_BONITOS)){
+        if(normalizar(k).includes(n)||n.includes(normalizar(k))) return k;
+    }
+    return null;
 }
 
-let capitulo = BIBLIA[libro][cap];
+function parsearReferencia(entrada){
+    let r = entrada.trim();
+    let m = r.match(/^(\d?\s*[A-Za-záéíóúñÁÉÍÓÚÑ]+)\s+(\d+)\s*:\s*(\d+)$/i);
+    if(m) return {libro:m[1].trim(),cap:m[2],ver:m[3]};
+    m = r.match(/^(\d?\s*[A-Za-záéíóúñÁÉÍÓÚÑ]+)\s+(\d+)$/i);
+    if(m) return {libro:m[1].trim(),cap:m[2],ver:null};
+    return {libro:r,cap:null,ver:null};
+}
 
-console.log("Capítulo:", capitulo);
+function nombreBonito(key){
+    return NOMBRES_BONITOS[key]||key;
+}
 
-let html="";
+function buscarReferencia(){
+    let visor = document.getElementById("visor-b");
+    let texto = document.getElementById("f-busqueda").value.trim();
+    if(!texto){visor.innerHTML="<div class='error'>Escribe algo para buscar</div>";return;}
 
-/* 🔥 ESTE LOOP ES EL FIX IMPORTANTE */
-Object.keys(capitulo).forEach(v => {
-    html += `
-    <div class="versiculo">
-        <span class="num">${v}</span>
-        ${capitulo[v]}
-    </div>`;
-});
+    let{libro,cap,ver} = parsearReferencia(texto);
+    let key = buscarKeyLibro(libro);
 
-visor.innerHTML = html;
+    if(key && BIBLIA[key]){
+        let nb = nombreBonito(key);
+        if(cap && BIBLIA[key][cap]){
+            if(ver && BIBLIA[key][cap][ver]){
+                visor.innerHTML=`<div class="versiculo"><span class="num">${ver}</span> ${BIBLIA[key][cap][ver]}</div>
+                <p style="color:#3498db;margin-top:10px;">${nb} ${cap}:${ver}</p>`;
+            } else if(!ver){
+                let capitulo = BIBLIA[key][cap];
+                let html=`<p style="color:#3498db;margin-bottom:10px;">${nb} ${cap}</p>`;
+                Object.keys(capitulo).forEach(v=>{
+                    html+=`<div class="versiculo"><span class="num">${v}</span> ${capitulo[v]}</div>`;
+                });
+                visor.innerHTML=html;
+            } else {
+                visor.innerHTML=`<div class='error'>❌ Versículo ${ver} no encontrado en ${nb} ${cap}</div>`;
+            }
+        } else if(cap){
+            visor.innerHTML=`<div class='error'>❌ Capítulo ${cap} no encontrado en ${nb}</div>`;
+        } else {
+            visor.innerHTML=`<div class='error'>❌ Escribe un capítulo. Ejemplo: ${nb} 1</div>`;
+        }
+        return;
+    }
+
+    if(texto.length<3){visor.innerHTML="<div class='error'>Escribe al menos 3 letras para buscar por texto</div>";return;}
+
+    let busqueda = normalizar(texto);
+    let resultados=[];
+    for(let[libroK, capitulos]of Object.entries(BIBLIA)){
+        let nb = nombreBonito(libroK);
+        for(let[capK, versiculos]of Object.entries(capitulos)){
+            for(let[verK, textoV]of Object.entries(versiculos)){
+                if(normalizar(textoV).includes(busqueda)){
+                    resultados.push({ref:`${nb} ${capK}:${verK}`,texto:textoV});
+                    if(resultados.length>=50) break;
+                }
+            }
+            if(resultados.length>=50) break;
+        }
+        if(resultados.length>=50) break;
+    }
+
+    if(resultados.length===0){
+        visor.innerHTML="<div class='error'>❌ No se encontraron resultados</div>";
+        return;
+    }
+
+    let html=`<p style="color:#3498db;margin-bottom:10px;">${resultados.length} resultado(s) encontrado(s)</p>`;
+    resultados.forEach(r=>{
+        html+=`<div class="versiculo"><span class="num">${r.ref}</span><br>${r.texto}</div>`;
+    });
+    visor.innerHTML=html;
 }
 
 /* ================= HIMNOS ================= */
